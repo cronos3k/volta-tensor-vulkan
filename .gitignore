@@ -2,3 +2,5 @@ coopmat_probe/coopmat_probe
 vkcoop_gemm/runner
 vkcoop_gemm/*.spv
 vkcuda_bridge/vkcuda_gemm
+decrutch/level3/out/
+__pycache__/

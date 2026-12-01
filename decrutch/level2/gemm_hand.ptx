@@ -1,0 +1,314 @@
+//
+// Hand-written PTX. No CUDA C++ source exists for this file; it was typed, not compiled.
+// C (MxN f32 row-major) = A (MxK f16 row-major) * B (KxN f16 row-major)
+//
+// Three entries, same parameter list (A, B, C, M, N, K):
+//   gemm_wmma   one warp -> one 16x16 tile, wmma.* 16x16x16 (lowers to 16x HMMA.884 on sm_70)
+//   gemm_mma8   one warp -> one  8x8  tile, native Volta mma.sync m8n8k4; all 4 thread groups
+//               carry the same operands, group 0 stores
+//   gemm_mma16  one warp -> one 16x16 tile, mma.sync m8n8k4 with the 4 thread groups each
+//               computing a different 8x8 quadrant
+//
+// m8n8k4 fragment layout used (lane = tid & 31, group = (lane>>2)&3, 8 lanes per group):
+//   r    = (lane & 3) + 4*(lane >> 4)                    0..7
+//   A  (row): lane holds A[r][0..3]                      two f16x2 regs
+//   B  (row): lane holds B[lane&3][4*(lane>>4) + 0..3]   two f16x2 regs
+//   C/D     : fc[i] = C[(lane&1) + 2*((i>>1)&1) + 4*(lane>>4)][2*((lane>>1)&1) + (i&1) + 4*(i>>2)]
+//
+.version 6.4
+.target sm_70
+.address_size 64
+
+.visible .entry gemm_wmma(
+	.param .u64 pA, .param .u64 pB, .param .u64 pC,
+	.param .u32 pM, .param .u32 pN, .param .u32 pK)
+{
+	.reg .pred p;
+	.reg .u32 tid, warp, warps, ti, tj, M, N, K, k, t32;
+	.reg .u64 A, B, C, a, b, c, t64, u64, stepB;
+	.reg .b32 fa<8>;
+	.reg .b32 fb<8>;
+	.reg .f32 fc<8>;
+
+	ld.param.u64 A, [pA];
+	ld.param.u64 B, [pB];
+	ld.param.u64 C, [pC];
+	ld.param.u32 M, [pM];
+	ld.param.u32 N, [pN];
+	ld.param.u32 K, [pK];
+
+	mov.u32 tid, %tid.x;
+	shr.u32 warp, tid, 5;
+	mov.u32 warps, %ntid.x;
+	shr.u32 warps, warps, 5;
+	mov.u32 t32, %ctaid.y;
+	shl.b32 ti, t32, 4;
+	mov.u32 t32, %ctaid.x;
+	mad.lo.u32 tj, t32, warps, warp;
+	shl.b32 tj, tj, 4;
+	setp.ge.u32 p, ti, M;
+	@p bra L_done;
+	setp.ge.u32 p, tj, N;
+	@p bra L_done;
+
+	// a = A + 2*ti*K          (advances 16 halves = 32 bytes per k step)
+	mul.wide.u32 t64, ti, K;
+	shl.b64 t64, t64, 1;
+	add.u64 a, A, t64;
+	// b = B + 2*tj            (advances 16 rows = 32*N bytes per k step)
+	cvt.u64.u32 t64, tj;
+	shl.b64 t64, t64, 1;
+	add.u64 b, B, t64;
+	mul.wide.u32 stepB, N, 32;
+
+	mov.f32 fc0, 0f00000000;
+	mov.f32 fc1, 0f00000000;
+	mov.f32 fc2, 0f00000000;
+	mov.f32 fc3, 0f00000000;
+	mov.f32 fc4, 0f00000000;
+	mov.f32 fc5, 0f00000000;
+	mov.f32 fc6, 0f00000000;
+	mov.f32 fc7, 0f00000000;
+
+	mov.u32 k, 0;
+	setp.ge.u32 p, k, K;
+	@p bra L_store;
+L_loop:
+	wmma.load.a.sync.aligned.row.m16n16k16.global.f16 {fa0, fa1, fa2, fa3, fa4, fa5, fa6, fa7}, [a], K;
+	wmma.load.b.sync.aligned.row.m16n16k16.global.f16 {fb0, fb1, fb2, fb3, fb4, fb5, fb6, fb7}, [b], N;
+	wmma.mma.sync.aligned.row.row.m16n16k16.f32.f32 {fc0, fc1, fc2, fc3, fc4, fc5, fc6, fc7}, {fa0, fa1, fa2, fa3, fa4, fa5, fa6, fa7}, {fb0, fb1, fb2, fb3, fb4, fb5, fb6, fb7}, {fc0, fc1, fc2, fc3, fc4, fc5, fc6, fc7};
+	add.u64 a, a, 32;
+	add.u64 b, b, stepB;
+	add.u32 k, k, 16;
+	setp.lt.u32 p, k, K;
+	@p bra L_loop;
+L_store:
+	// c = C + 4*(ti*N + tj)
+	mul.wide.u32 t64, ti, N;
+	cvt.u64.u32 u64, tj;
+	add.u64 t64, t64, u64;
+	shl.b64 t64, t64, 2;
+	add.u64 c, C, t64;
+	wmma.store.d.sync.aligned.row.m16n16k16.global.f32 [c], {fc0, fc1, fc2, fc3, fc4, fc5, fc6, fc7}, N;
+L_done:
+	ret;
+}
+
+.visible .entry gemm_mma8(
+	.param .u64 pA, .param .u64 pB, .param .u64 pC,
+	.param .u32 pM, .param .u32 pN, .param .u32 pK)
+{
+	.reg .pred p, pstore;
+	.reg .u32 tid, lane, warp, warps, g, r, hi, lo, ti, tj, M, N, K, k, t32;
+	.reg .u64 A, B, C, a, b, c, t64, u64, stepB;
+	.reg .b32 a0, a1, b0, b1;
+	.reg .f32 fc<8>;
+
+	ld.param.u64 A, [pA];
+	ld.param.u64 B, [pB];
+	ld.param.u64 C, [pC];
+	ld.param.u32 M, [pM];
+	ld.param.u32 N, [pN];
+	ld.param.u32 K, [pK];
+
+	mov.u32 tid, %tid.x;
+	and.b32 lane, tid, 31;
+	shr.u32 warp, tid, 5;
+	mov.u32 warps, %ntid.x;
+	shr.u32 warps, warps, 5;
+	shr.u32 g, lane, 2;
+	and.b32 g, g, 3;
+	and.b32 lo, lane, 3;
+	shr.u32 hi, lane, 4;
+	shl.b32 r, hi, 2;
+	add.u32 r, r, lo;
+
+	mov.u32 t32, %ctaid.y;
+	shl.b32 ti, t32, 3;
+	mov.u32 t32, %ctaid.x;
+	mad.lo.u32 tj, t32, warps, warp;
+	shl.b32 tj, tj, 3;
+	setp.ge.u32 p, ti, M;
+	@p bra M8_done;
+	setp.ge.u32 p, tj, N;
+	@p bra M8_done;
+	setp.eq.u32 pstore, g, 0;
+
+	// a = A + 2*(ti + r)*K          (+8 bytes per k step of 4)
+	add.u32 t32, ti, r;
+	mul.wide.u32 t64, t32, K;
+	shl.b64 t64, t64, 1;
+	add.u64 a, A, t64;
+	// b = B + 2*(lo*N + tj + 4*hi)  (+8*N bytes per k step of 4)
+	mul.wide.u32 t64, lo, N;
+	shl.b32 t32, hi, 2;
+	add.u32 t32, t32, tj;
+	cvt.u64.u32 u64, t32;
+	add.u64 t64, t64, u64;
+	shl.b64 t64, t64, 1;
+	add.u64 b, B, t64;
+	mul.wide.u32 stepB, N, 8;
+
+	mov.f32 fc0, 0f00000000;
+	mov.f32 fc1, 0f00000000;
+	mov.f32 fc2, 0f00000000;
+	mov.f32 fc3, 0f00000000;
+	mov.f32 fc4, 0f00000000;
+	mov.f32 fc5, 0f00000000;
+	mov.f32 fc6, 0f00000000;
+	mov.f32 fc7, 0f00000000;
+
+	mov.u32 k, 0;
+	setp.ge.u32 p, k, K;
+	@p bra M8_store;
+M8_loop:
+	ld.global.b32 a0, [a];
+	ld.global.b32 a1, [a+4];
+	ld.global.b32 b0, [b];
+	ld.global.b32 b1, [b+4];
+	mma.sync.aligned.m8n8k4.row.row.f32.f16.f16.f32 {fc0, fc1, fc2, fc3, fc4, fc5, fc6, fc7}, {a0, a1}, {b0, b1}, {fc0, fc1, fc2, fc3, fc4, fc5, fc6, fc7};
+	add.u64 a, a, 8;
+	add.u64 b, b, stepB;
+	add.u32 k, k, 4;
+	setp.lt.u32 p, k, K;
+	@p bra M8_loop;
+M8_store:
+	@!pstore bra M8_done;
+	// c = C + 4*((ti + r)*N + tj)
+	// accumulator layout (measured, see hmma_sass/run_titanv.txt):
+	//   fc[i] = C[(lane&1) + 2*((i>>1)&1) + 4*hi][2*((lane>>1)&1) + (i&1) + 4*(i>>2)]
+	and.b32 t32, lane, 1;
+	shl.b32 r, hi, 2;
+	add.u32 r, r, t32;
+	add.u32 r, r, ti;
+	mul.wide.u32 t64, r, N;
+	and.b32 t32, lane, 2;
+	add.u32 t32, t32, tj;
+	cvt.u64.u32 u64, t32;
+	add.u64 t64, t64, u64;
+	shl.b64 t64, t64, 2;
+	add.u64 c, C, t64;
+	st.global.f32 [c], fc0;
+	st.global.f32 [c+4], fc1;
+	st.global.f32 [c+16], fc4;
+	st.global.f32 [c+20], fc5;
+	mul.wide.u32 t64, N, 8;
+	add.u64 c, c, t64;
+	st.global.f32 [c], fc2;
+	st.global.f32 [c+4], fc3;
+	st.global.f32 [c+16], fc6;
+	st.global.f32 [c+20], fc7;
+M8_done:
+	ret;
+}
+
+.visible .entry gemm_mma16(
+	.param .u64 pA, .param .u64 pB, .param .u64 pC,
+	.param .u32 pM, .param .u32 pN, .param .u32 pK)
+{
+	.reg .pred p;
+	.reg .u32 tid, lane, warp, warps, g, gi, gj, r, hi, lo, ti, tj, M, N, K, k, t32;
+	.reg .u64 A, B, C, a, b, c, t64, u64, stepB;
+	.reg .b32 a0, a1, b0, b1;
+	.reg .f32 fc<8>;
+
+	ld.param.u64 A, [pA];
+	ld.param.u64 B, [pB];
+	ld.param.u64 C, [pC];
+	ld.param.u32 M, [pM];
+	ld.param.u32 N, [pN];
+	ld.param.u32 K, [pK];
+
+	mov.u32 tid, %tid.x;
+	and.b32 lane, tid, 31;
+	shr.u32 warp, tid, 5;
+	mov.u32 warps, %ntid.x;
+	shr.u32 warps, warps, 5;
+	shr.u32 g, lane, 2;
+	and.b32 g, g, 3;
+	shr.u32 gi, g, 1;
+	and.b32 gj, g, 1;
+	and.b32 lo, lane, 3;
+	shr.u32 hi, lane, 4;
+	shl.b32 r, hi, 2;
+	add.u32 r, r, lo;
+
+	// warp tile origin, bounds check on the warp tile (uniform across the warp)
+	mov.u32 t32, %ctaid.y;
+	shl.b32 ti, t32, 4;
+	mov.u32 t32, %ctaid.x;
+	mad.lo.u32 tj, t32, warps, warp;
+	shl.b32 tj, tj, 4;
+	setp.ge.u32 p, ti, M;
+	@p bra M16_done;
+	setp.ge.u32 p, tj, N;
+	@p bra M16_done;
+	// this group's 8x8 quadrant
+	shl.b32 t32, gi, 3;
+	add.u32 ti, ti, t32;
+	shl.b32 t32, gj, 3;
+	add.u32 tj, tj, t32;
+
+	add.u32 t32, ti, r;
+	mul.wide.u32 t64, t32, K;
+	shl.b64 t64, t64, 1;
+	add.u64 a, A, t64;
+	mul.wide.u32 t64, lo, N;
+	shl.b32 t32, hi, 2;
+	add.u32 t32, t32, tj;
+	cvt.u64.u32 u64, t32;
+	add.u64 t64, t64, u64;
+	shl.b64 t64, t64, 1;
+	add.u64 b, B, t64;
+	mul.wide.u32 stepB, N, 8;
+
+	mov.f32 fc0, 0f00000000;
+	mov.f32 fc1, 0f00000000;
+	mov.f32 fc2, 0f00000000;
+	mov.f32 fc3, 0f00000000;
+	mov.f32 fc4, 0f00000000;
+	mov.f32 fc5, 0f00000000;
+	mov.f32 fc6, 0f00000000;
+	mov.f32 fc7, 0f00000000;
+
+	mov.u32 k, 0;
+	setp.ge.u32 p, k, K;
+	@p bra M16_store;
+M16_loop:
+	ld.global.b32 a0, [a];
+	ld.global.b32 a1, [a+4];
+	ld.global.b32 b0, [b];
+	ld.global.b32 b1, [b+4];
+	mma.sync.aligned.m8n8k4.row.row.f32.f16.f16.f32 {fc0, fc1, fc2, fc3, fc4, fc5, fc6, fc7}, {a0, a1}, {b0, b1}, {fc0, fc1, fc2, fc3, fc4, fc5, fc6, fc7};
+	add.u64 a, a, 8;
+	add.u64 b, b, stepB;
+	add.u32 k, k, 4;
+	setp.lt.u32 p, k, K;
+	@p bra M16_loop;
+M16_store:
+	// accumulator layout (measured, see hmma_sass/run_titanv.txt):
+	//   fc[i] = C[(lane&1) + 2*((i>>1)&1) + 4*hi][2*((lane>>1)&1) + (i&1) + 4*(i>>2)]
+	and.b32 t32, lane, 1;
+	shl.b32 r, hi, 2;
+	add.u32 r, r, t32;
+	add.u32 r, r, ti;
+	mul.wide.u32 t64, r, N;
+	and.b32 t32, lane, 2;
+	add.u32 t32, t32, tj;
+	cvt.u64.u32 u64, t32;
+	add.u64 t64, t64, u64;
+	shl.b64 t64, t64, 2;
+	add.u64 c, C, t64;
+	st.global.f32 [c], fc0;
+	st.global.f32 [c+4], fc1;
+	st.global.f32 [c+16], fc4;
+	st.global.f32 [c+20], fc5;
+	mul.wide.u32 t64, N, 8;
+	add.u64 c, c, t64;
+	st.global.f32 [c], fc2;
+	st.global.f32 [c+4], fc3;
+	st.global.f32 [c+16], fc6;
+	st.global.f32 [c+20], fc7;
+M16_done:
+	ret;
+}
