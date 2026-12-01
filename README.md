@@ -6,6 +6,8 @@ NVIDIA's Volta tensor cores are usable from CUDA but locked out of the standard 
 
 Everything here was built and measured on real hardware: Ubuntu 26.04, Linux 7.0, an NVIDIA **Titan V** (GV100, SM70) and an **RTX 3060** (GA106), proprietary driver 580.178.04 and the open Mesa/nouveau stack. Build it, run it, check the numbers.
 
+![The NVIDIA Titan V (GV100) on the open test bench — every number in this repository was measured on this card.](docs/titan-v-testbench.jpg)
+
 ---
 
 ## TL;DR
