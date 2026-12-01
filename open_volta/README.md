@@ -27,17 +27,36 @@ Throughput, FP16 -> FP32 GEMM 4096^3:
 | proprietary driver, `VK_NV_cuda_kernel_launch`, our cubin | 1642 MHz (P0) | 39.9 |
 | open stack, `VK_NVX_binary_import`, same cubin | 555 MHz (VBIOS boot) | 14.1 |
 | open stack, same cubin, after `gv100_gpc_clock.py 0000:0e:00.0 160` | 1200 MHz | 28.2 (burst), 25.3 (sustained 70 s) |
-| open stack, standard coopmat SPIR-V (`../vkcoop_gemm/gemm.spv`), NAK codegen | 555 MHz | 4.7 |
-| open stack, standard coopmat SPIR-V, NAK codegen | 1200 MHz | 7.5 |
+| open stack, standard coopmat SPIR-V (`../vkcoop_gemm/gemm.spv`), NAK codegen | 555 MHz | 13.6 |
+| open stack, standard coopmat SPIR-V, NAK codegen | 1200 MHz | 20.4 (23.5 at 2048^3) |
+| (same shader before the fourth patch) | 555 / 1200 MHz | 4.7 / 7.5 |
 
 The proprietary driver at the same clock is no faster than the open stack with the same kernel
-(about 16 TFLOP/s while its clock was still near 600 MHz); the remaining gap is clocks, and for the SPIR-V path
-unoptimised NAK code around the HMMAs (per-element fragment loads, no blocking heuristics).
+(about 16 TFLOP/s while its clock was still near 600 MHz); the remaining gap is clocks.
 
-## What the Mesa patches do (`mesa/`, three commits on top of Mesa main 0bcc50d)
+The standard-SPIR-V path is now at 96 % of our hand-scheduled cubin at 555 MHz and 71-82 % at
+1200 MHz. What got it there (fourth patch): B kept in the `b.ROW` operand layout so row-major A
+and B fragments are 64-bit loads instead of 16-bit ones, short accumulate-chain latency between
+slices, yield + operand-reuse flags on the STEPs, and letting a burst of loads share write
+barriers instead of stalling on the oldest of the six. What still separates it from the cubin:
 
-* `HmmaSize::M8N8K4(step)` in NAK: opcode `0x236`, B operand `.COL` (bit 74), f32 accumulator bits
-  76/78, STEP in bits 79..80.
+* 32 loads plus ~90 address/ALU instructions per loop iteration against 24 loads and a handful
+  of pointer bumps; NAK recomputes every fragment address from the lane id inside the loop
+  (no loop-invariant hoisting, 64-bit base + 32-bit offset per chunk, no 128-bit loads).
+* The four 64-bit pieces of an A fragment are loaded through one address register pair which
+  the register allocator reuses as a destination, so they are partly serialised.
+* At 1200 MHz only the shader-core clock is raised; memory latency in core cycles more than
+  doubles, so everything that delays or serialises loads costs more than at 555 MHz, and
+  4096^3 is slower than 2048^3.
+
+Blocking is a property of the shader, not of the driver: the one-tile-per-subgroup shader
+(`cm_tile.comp`) went from 1.4 to 3.6 TFLOP/s at 555 MHz (7.0 at 1200 MHz) and stays
+memory-bound because it reloads A and B for every 16 HMMAs.
+
+## What the Mesa patches do (`mesa/`, four commits on top of Mesa main 0bcc50d)
+
+* `HmmaSize::M8N8K4(step)` in NAK: opcode `0x236`, B operand `.ROW` (bit 74 clear; set = `.COL`),
+  f32 accumulator bits 76/78, STEP in bits 79..80.
 * cooperative-matrix lowering for SM70: a 16x16x16 muladd is 4 k-slices x 4 STEPs (f32 accumulator)
   or 4 x 2 STEPs (f16 accumulator); Volta fragment layouts for load/store; f16 <-> f32 accumulator
   conversion shuffle.
@@ -53,7 +72,15 @@ Three hardware facts that were not in our earlier notes and cost a failing test 
    after an `HMMA.884.F16.F16` reads the old accumulator even though it waited for the barrier.
    NAK now uses 13 / 10 cycles (f16 / f32), the RedirectedHMMA_884 values of its SM75 tables.
 
-Not done: other matrix sizes, int8 (no IMMA on Volta), tuning. Not submitted upstream.
+A fourth thing learned while optimising: deriving the other elements of a fragment from one
+base pointer with a byte-stride deref cast passed every buffer test but broke all workgroup
+(shared memory) CTS cases, so that shortcut was dropped.
+
+The load-barrier sharing touches NAK's generic scheduler and is enabled for SM70 only; besides
+the cooperative-matrix groups, `compute.pipeline.basic` (83 passed), `ssbo.layout.single_basic_type`
+(909 passed) and `ssbo.layout.random.all_shared_buffer` (50 passed) were rerun with it, 0 failures.
+
+Not done: other matrix sizes, int8 (no IMMA on Volta). Not submitted upstream.
 
 ## Clocks
 

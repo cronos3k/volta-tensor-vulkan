@@ -1,0 +1,6 @@
+Test run totals:
+  Passed:        50/50 (100.0%)
+  Failed:        0/50 (0.0%)
+  Not supported: 0/50 (0.0%)
+  Warnings:      0/50 (0.0%)
+  Waived:        0/50 (0.0%)

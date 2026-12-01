@@ -1,7 +1,7 @@
 From bbaf39e030397a98217646ad4166eee9f12c166b Mon Sep 17 00:00:00 2001
 From: ghmk <gk@ghmk.de>
 Date: Tue, 1 Dec 2026 18:10:16 +0100
-Subject: [PATCH 2/3] nak,nvk: f16 accumulators for Volta HMMA.884, keep STEPs
+Subject: [PATCH 2/4] nak,nvk: f16 accumulators for Volta HMMA.884, keep STEPs
  in order
 
 HMMA.884.F16.F16 accumulates four f16 per STEP and only has STEP0/1.

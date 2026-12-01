@@ -1,0 +1,366 @@
+From adf7fe71dacbba476fd8c99cc2e3b18675180776 Mon Sep 17 00:00:00 2001
+From: ghmk <gk@ghmk.de>
+Date: Tue, 1 Dec 2026 18:57:31 +0100
+Subject: [PATCH 4/4] nak: faster cooperative matrix code on Volta
+
+* Keep B in the layout of the b.ROW operand form and load row-major
+  fragments 64 bits (A, f16 accumulators: the whole run) at a time
+  instead of element pairs.
+* HMMA.884 accumulating into the previous slice only waits for the
+  barrier (4 cycles instead of the full result latency).
+* Set yield and operand reuse on the STEPs like the NVIDIA compiler.
+* Volta: let loads share a write barrier when all six are in use
+  instead of stalling a burst of loads on the oldest one.
+
+Blocked 64x64 GEMM shader on a TITAN V at the 555 MHz boot clock:
+4.7 -> 13.4 TFLOP/s.  CTS cooperative_matrix: 354 passed, 0 failed.
+---
+ src/nouveau/compiler/nak/calc_instr_deps.rs | 87 +++++++++++++++++++--
+ src/nouveau/compiler/nak/sm70.rs            | 27 ++++++-
+ src/nouveau/compiler/nak/sm70_encode.rs     |  4 +-
+ src/nouveau/compiler/nak_nir_lower_cmat.c   | 77 ++++++++++++++----
+ 4 files changed, 166 insertions(+), 29 deletions(-)
+
+diff --git a/src/nouveau/compiler/nak/calc_instr_deps.rs b/src/nouveau/compiler/nak/calc_instr_deps.rs
+index 2ef20b3..ffe7c90 100644
+--- a/src/nouveau/compiler/nak/calc_instr_deps.rs
++++ b/src/nouveau/compiler/nak/calc_instr_deps.rs
+@@ -260,6 +260,10 @@ impl DepGraph {
+ struct BarAlloc {
+     num_bars: u8,
+     bar_dep: [usize; 6],
++    /// Additional deps signalled through an already allocated barrier
++    shared: Vec<(u8, usize)>,
++    /// Barrier currently only used by loads
++    load_bar: [bool; 6],
+ }
+ 
+ impl BarAlloc {
+@@ -267,9 +271,29 @@ impl BarAlloc {
+         BarAlloc {
+             num_bars: 6,
+             bar_dep: [usize::MAX; 6],
++            shared: Vec::new(),
++            load_bar: [false; 6],
+         }
+     }
+ 
++    /// Barriers are counters: several in-flight instructions may signal the
++    /// same one and a waiter then waits for all of them.  Returns the most
++    /// recently allocated barrier which is only used by loads, if any.
++    pub fn newest_load_bar(&self) -> Option<u8> {
++        (0..self.num_bars)
++            .filter(|&b| !self.bar_is_free(b) && self.load_bar[usize::from(b)])
++            .max_by_key(|&b| self.bar_dep[usize::from(b)])
++    }
++
++    pub fn share_bar(&mut self, bar: u8, dep: usize) {
++        debug_assert!(!self.bar_is_free(bar));
++        self.shared.push((bar, dep));
++    }
++
++    pub fn set_load_bar(&mut self, bar: u8, is_load: bool) {
++        self.load_bar[usize::from(bar)] = is_load;
++    }
++
+     pub fn bar_is_free(&self, bar: u8) -> bool {
+         debug_assert!(bar < self.num_bars);
+         self.bar_dep[usize::from(bar)] == usize::MAX
+@@ -283,6 +307,8 @@ impl BarAlloc {
+     pub fn free_bar(&mut self, bar: u8) {
+         debug_assert!(!self.bar_is_free(bar));
+         self.bar_dep[usize::from(bar)] = usize::MAX;
++        self.shared.retain(|(b, _)| *b != bar);
++        self.load_bar[usize::from(bar)] = false;
+     }
+ 
+     pub fn try_find_free_bar(&self) -> Option<u8> {
+@@ -302,7 +328,11 @@ impl BarAlloc {
+     }
+ 
+     pub fn get_bar_for_dep(&self, dep: usize) -> Option<u8> {
+-        (0..self.num_bars).find(|&bar| self.bar_dep[usize::from(bar)] == dep)
++        (0..self.num_bars)
++            .find(|&bar| self.bar_dep[usize::from(bar)] == dep)
++            .or_else(|| {
++                self.shared.iter().find(|(_, d)| *d == dep).map(|(b, _)| *b)
++            })
+     }
+ }
+ 
+@@ -701,9 +731,35 @@ fn assign_barriers(f: &mut Function, sm: &ShaderModelInfo) {
+     }
+ 
+     let mut bars = BarAlloc::new();
++    // TODO: Sharing load barriers should help everywhere but has only been
++    // validated on Volta.
++    let ld_share = sm.sm() == 70;
+ 
+     for (bi, b) in f.blocks.iter_mut().enumerate() {
++        // The STEPs of an HMMA.884 slice read the same A and B registers.
++        // Keep them in the operand reuse cache while the next STEP directly
++        // follows and let the SM switch warps, as the NVIDIA compiler does.
++        let n = b.instrs.len();
++        let mut reuse = vec![false; n];
++        for ip in 0..n.saturating_sub(1) {
++            if let (Op::Hmma(x), Op::Hmma(y)) = (&b.instrs[ip].op, &b.instrs[ip + 1].op) {
++                if let (HmmaSize::M8N8K4(sx), HmmaSize::M8N8K4(sy)) = (x.mat_size, y.mat_size) {
++                    reuse[ip] = sy == sx + 1
++                        && x.srcs[0].src_ref == y.srcs[0].src_ref
++                        && x.srcs[1].src_ref == y.srcs[1].src_ref;
++                }
++            }
++        }
+         for (ip, instr) in b.instrs.iter_mut().enumerate() {
++            if let Op::Hmma(h) = &instr.op {
++                if matches!(h.mat_size, HmmaSize::M8N8K4(_)) {
++                    instr.deps.set_yield(true);
++                    if reuse[ip] {
++                        instr.deps.add_reuse(0);
++                        instr.deps.add_reuse(1);
++                    }
++                }
++            }
+             let mut wait_mask = 0_u8;
+             for dep in deps.get_instr_waits(bi, ip) {
+                 if let Some(bar) = bars.get_bar_for_dep(*dep) {
+@@ -732,13 +788,28 @@ fn assign_barriers(f: &mut Function, sm: &ShaderModelInfo) {
+                 instr.deps.set_rd_bar(rd_bar);
+             }
+             if deps.dep_is_waited_after(wr_dep, bi, ip) {
+-                let wr_bar = bars.try_find_free_bar().unwrap_or_else(|| {
+-                    let bar = bars.free_some_bar();
+-                    instr.deps.add_wt_bar(bar);
+-                    bar
+-                });
+-                bars.set_bar_dep(wr_bar, wr_dep);
+-                instr.deps.set_wr_bar(wr_bar);
++                let is_load = ld_share && matches!(&instr.op, Op::Ld(_));
++                let shared_bar = if is_load && bars.try_find_free_bar().is_none() {
++                    bars.newest_load_bar()
++                } else {
++                    None
++                };
++                if let Some(wr_bar) = shared_bar {
++                    // Out of barriers in a burst of loads: rather than stall
++                    // on the oldest one, signal through the newest load
++                    // barrier as well.
++                    bars.share_bar(wr_bar, wr_dep);
++                    instr.deps.set_wr_bar(wr_bar);
++                } else {
++                    let wr_bar = bars.try_find_free_bar().unwrap_or_else(|| {
++                        let bar = bars.free_some_bar();
++                        instr.deps.add_wt_bar(bar);
++                        bar
++                    });
++                    bars.set_bar_dep(wr_bar, wr_dep);
++                    bars.set_load_bar(wr_bar, is_load);
++                    instr.deps.set_wr_bar(wr_bar);
++                }
+             }
+         }
+     }
+diff --git a/src/nouveau/compiler/nak/sm70.rs b/src/nouveau/compiler/nak/sm70.rs
+index a9ba890..1b0287a 100644
+--- a/src/nouveau/compiler/nak/sm70.rs
++++ b/src/nouveau/compiler/nak/sm70.rs
+@@ -234,7 +234,18 @@ impl ShaderModel for ShaderModel70 {
+         } else if self.is_turing() {
+             SM75Latency::raw(write, dst_idx, Some(read), src_idx)
+         } else {
+-            self.instr_latency(write, dst_idx)
++            match (write, read) {
++                // An HMMA.884 accumulating into the result of the previous
++                // slice only needs the barrier, like on SM75.
++                (Op::Hmma(w), Op::Hmma(r))
++                    if matches!(w.mat_size, HmmaSize::M8N8K4(_))
++                        && matches!(r.mat_size, HmmaSize::M8N8K4(_))
++                        && src_idx == 2 =>
++                {
++                    4
++                }
++                _ => self.instr_latency(write, dst_idx),
++            }
+         }
+     }
+ 
+@@ -273,9 +284,17 @@ impl ShaderModel for ShaderModel70 {
+         } else if self.is_turing() {
+             SM75Latency::waw(a, a_dst_idx, b, b_dst_idx, a_has_pred)
+         } else {
+-            // We know our latencies are wrong so assume the wrote could happen
+-            // anywhere between 0 and instr_latency(a) cycles
+-            self.instr_latency(a, a_dst_idx)
++            match (a, b) {
++                (Op::Hmma(x), Op::Hmma(y))
++                    if matches!(x.mat_size, HmmaSize::M8N8K4(_))
++                        && matches!(y.mat_size, HmmaSize::M8N8K4(_)) =>
++                {
++                    4
++                }
++                // We know our latencies are wrong so assume the wrote could
++                // happen anywhere between 0 and instr_latency(a) cycles
++                _ => self.instr_latency(a, a_dst_idx),
++            }
+         }
+     }
+ 
+diff --git a/src/nouveau/compiler/nak/sm70_encode.rs b/src/nouveau/compiler/nak/sm70_encode.rs
+index 3d365a8..7af4c56 100644
+--- a/src/nouveau/compiler/nak/sm70_encode.rs
++++ b/src/nouveau/compiler/nak/sm70_encode.rs
+@@ -4655,7 +4655,8 @@ impl SM70Op for OpHmma {
+ 
+     fn encode(&self, e: &mut SM70Encoder<'_>) {
+         if let HmmaSize::M8N8K4(step) = self.mat_size {
+-            // Volta HMMA.884.{F16.F16,F32.F32}.STEPn dst, a.ROW, b.COL, c
++            // Volta HMMA.884.{F16.F16,F32.F32}.STEPn dst, a.ROW, b.ROW, c
++            // (bit 74 would select b.COL)
+             // Encoding measured on a TITAN V (GV100).  With an f32
+             // accumulator there are four STEPs of two elements each, with an
+             // f16 accumulator two STEPs of four elements each.
+@@ -4671,7 +4672,6 @@ impl SM70Op for OpHmma {
+             e.set_reg_src(24..32, &self.srcs[0]);
+             e.set_reg_src(32..40, &self.srcs[1]);
+             e.set_reg_src(64..72, &self.srcs[2]);
+-            e.set_bit(74, true); // SRC1.COL
+             e.set_bit(76, acc_f32);
+             e.set_bit(78, acc_f32);
+             e.set_field(79..81, step);
+diff --git a/src/nouveau/compiler/nak_nir_lower_cmat.c b/src/nouveau/compiler/nak_nir_lower_cmat.c
+index c836653..dd6fb8b 100644
+--- a/src/nouveau/compiler/nak_nir_lower_cmat.c
++++ b/src/nouveau/compiler/nak_nir_lower_cmat.c
+@@ -378,8 +378,12 @@ compute_mat_16x16(struct nir_builder *b, nir_def *lane_id,
+  *
+  *    lo = lane & 3, g1 = (lane >> 2) & 1, g2 = (lane >> 3) & 1, hi = lane >> 4
+  *
+- *    A[idx]   = A[8 * g1 + 4 * hi + lo][idx]          idx = 0..15
+- *    B[idx]   = B[idx][8 * g2 + 4 * hi + lo]          idx = 0..15
++ *    A[idx]   = A[8 * g1 + 4 * hi + lo][idx]                          idx = 0..15
++ *    B[idx]   = B[(idx & ~3) + lo][8 * g2 + 4 * hi + (idx & 3)]       idx = 0..15
++ *
++ * B is kept in the layout of the b.ROW operand form (the b.COL form would be
++ * B[idx][8 * g2 + 4 * hi + lo]) so that, like A, every k-slice of a lane is
++ * four consecutive elements of a row-major matrix.
+  *
+  * f32 accumulator (HMMA.884.F32.F32, STEPn covers idx 2n..2n+1):
+  *
+@@ -390,6 +394,32 @@ compute_mat_16x16(struct nir_builder *b, nir_def *lane_id,
+  *
+  *    C[idx]   = C[8 * g1 + 4 * hi + lo][8 * g2 + idx]                 idx = 0..7
+  */
++/* The position of element idx relative to element 0 of the same lane.  It
++ * does not depend on the lane.
++ */
++static void
++volta_element_delta(struct glsl_cmat_description desc, unsigned idx,
++                    unsigned *row, unsigned *col)
++{
++   unsigned bit_size = glsl_base_type_bit_size(desc.element_type);
++
++   if (desc.use == GLSL_CMAT_USE_A) {
++      *row = 0;
++      *col = idx;
++   } else if (desc.use == GLSL_CMAT_USE_B) {
++      *row = idx & ~3;
++      *col = idx & 3;
++   } else if (bit_size == 16) {
++      assert(desc.use == GLSL_CMAT_USE_ACCUMULATOR && idx < 8);
++      *row = 0;
++      *col = idx;
++   } else {
++      assert(desc.use == GLSL_CMAT_USE_ACCUMULATOR && idx < 8);
++      *row = 2 * ((idx >> 1) & 1);
++      *col = (idx & 1) + 4 * (idx >> 2);
++   }
++}
++
+ static void
+ compute_matrix_offsets_volta(struct nir_builder *b,
+                              struct glsl_cmat_description desc,
+@@ -407,26 +437,26 @@ compute_matrix_offsets_volta(struct nir_builder *b,
+    if (desc.use == GLSL_CMAT_USE_A) {
+       row = nir_iadd(b, nir_iadd(b, nir_imul_imm(b, g1, 8),
+                                     nir_imul_imm(b, hi, 4)), lo);
+-      col = nir_imm_int(b, idx);
++      col = nir_imm_int(b, 0);
+    } else if (desc.use == GLSL_CMAT_USE_B) {
+-      row = nir_imm_int(b, idx);
+-      col = nir_iadd(b, nir_iadd(b, nir_imul_imm(b, g2, 8),
+-                                    nir_imul_imm(b, hi, 4)), lo);
++      row = lo;
++      col = nir_iadd(b, nir_imul_imm(b, g2, 8), nir_imul_imm(b, hi, 4));
+    } else if (bit_size == 16) {
+-      assert(desc.use == GLSL_CMAT_USE_ACCUMULATOR && idx < 8);
+       row = nir_iadd(b, nir_iadd(b, nir_imul_imm(b, g1, 8),
+                                     nir_imul_imm(b, hi, 4)), lo);
+-      col = nir_iadd_imm(b, nir_imul_imm(b, g2, 8), idx);
++      col = nir_imul_imm(b, g2, 8);
+    } else {
+-      assert(desc.use == GLSL_CMAT_USE_ACCUMULATOR && idx < 8);
+       row = nir_iadd(b, nir_iadd(b, nir_imul_imm(b, g1, 8),
+                                     nir_imul_imm(b, hi, 4)),
+                         nir_iand_imm(b, lane_id, 1));
+-      row = nir_iadd_imm(b, row, 2 * ((idx >> 1) & 1));
+       col = nir_iadd(b, nir_imul_imm(b, g2, 8), nir_iand_imm(b, lane_id, 2));
+-      col = nir_iadd_imm(b, col, (idx & 1) + 4 * (idx >> 2));
+    }
+ 
++   unsigned drow, dcol;
++   volta_element_delta(desc, idx, &drow, &dcol);
++   row = nir_iadd_imm(b, row, drow);
++   col = nir_iadd_imm(b, col, dcol);
++
+    if (layout == GLSL_MATRIX_LAYOUT_ROW_MAJOR) {
+       *row_offset = row;
+       *col_offset = col;
+@@ -963,8 +993,25 @@ static int load_store_get_vec_size(const struct glsl_cmat_description desc,
+       (desc.use != GLSL_CMAT_USE_B && layout != GLSL_MATRIX_LAYOUT_ROW_MAJOR) ||
+       (desc.use == GLSL_CMAT_USE_B && layout != GLSL_MATRIX_LAYOUT_COLUMN_MAJOR);
+ 
+-   if (cmat_is_volta())
+-      return needs_transpose ? 1 : 2;
++   if (cmat_is_volta()) {
++      /* Row-major fragments are runs of consecutive elements: one k-slice
++       * of A or B, half an f16 accumulator, an f32 accumulator pair.  Load
++       * them 64 bits at a time.  B column-major would need the b.COL form.
++       */
++      if (layout != GLSL_MATRIX_LAYOUT_ROW_MAJOR)
++         return 1;
++
++      /* A and the f16 accumulator are one run of consecutive elements.
++       * Load them in one go, nir_lower_mem_access_bit_sizes() splits it
++       * into 64-bit accesses at constant offsets of a single address.
++       */
++      if (desc.use == GLSL_CMAT_USE_A)
++         return 16;
++      if (desc.use == GLSL_CMAT_USE_ACCUMULATOR && bit_size == 16)
++         return 8;
++
++      return 64 / bit_size;
++   }
+ 
+    if (needs_transpose && !uses_movm)
+       return 1;
+@@ -1067,7 +1114,7 @@ lower_cmat_load(nir_builder *b, nir_intrinsic_instr *intr)
+       const glsl_type *vec_type = glsl_vector_type(desc.element_type, vec_size);
+       iter_deref = nir_build_deref_cast_with_alignment(b,
+          &iter_deref->def, modes, vec_type,
+-         0, vec_size * glsl_base_type_bit_size(desc.element_type) / 8, 0);
++         0, MIN2(vec_size * glsl_base_type_bit_size(desc.element_type) / 8, 8), 0);
+ 
+       nir_def *value = nir_load_deref(b, iter_deref);
+       if (transpose_on_load_store(desc, layout))
+@@ -1144,7 +1191,7 @@ lower_cmat_instr(nir_builder *b,
+          const glsl_type *vec_type = glsl_vector_type(desc.element_type, vec_size);
+          iter_deref = nir_build_deref_cast_with_alignment(b,
+             &iter_deref->def, modes, vec_type,
+-            0, vec_size * glsl_base_type_bit_size(desc.element_type) / 8, 0);
++            0, MIN2(vec_size * glsl_base_type_bit_size(desc.element_type) / 8, 8), 0);
+          nir_def *value = nir_vec(b, &vars[idx], vec_size);
+          if (transpose_on_load_store(desc, layout))
+             value = transpose_matrix(b, value);
+-- 
+2.53.0
+
