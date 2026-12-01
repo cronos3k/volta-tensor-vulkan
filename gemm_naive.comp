@@ -1,0 +1,30 @@
+#version 450 core
+// Naive cooperative-matrix GEMM (one 16x16 output tile per subgroup, no reuse).
+// Correct, but memory-bandwidth bound (~3.3 TFLOP/s on RTX 3060). Kept for comparison
+// against the register-blocked gemm.comp (~20 TFLOP/s). Reference only; runner uses gemm.comp.
+#extension GL_KHR_cooperative_matrix : enable
+#extension GL_KHR_memory_scope_semantics : enable
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : enable
+#extension GL_EXT_shader_explicit_arithmetic_types : enable
+
+layout(local_size_x = 32) in;
+layout(constant_id = 0) const uint M = 2048;
+layout(constant_id = 1) const uint N = 2048;
+layout(constant_id = 2) const uint K = 2048;
+layout(binding = 0) readonly  buffer BufA { float16_t A[]; };
+layout(binding = 1) readonly  buffer BufB { float16_t B[]; };
+layout(binding = 2) writeonly buffer BufC { float     C[]; };
+
+void main() {
+    uint tileRow = gl_WorkGroupID.y, tileCol = gl_WorkGroupID.x;
+    coopmat<float, gl_ScopeSubgroup, 16,16, gl_MatrixUseAccumulator> acc =
+        coopmat<float, gl_ScopeSubgroup, 16,16, gl_MatrixUseAccumulator>(0.0);
+    for (uint k=0u; k<K; k+=16u) {
+        coopmat<float16_t, gl_ScopeSubgroup, 16,16, gl_MatrixUseA> matA;
+        coopmat<float16_t, gl_ScopeSubgroup, 16,16, gl_MatrixUseB> matB;
+        coopMatLoad(matA, A, (tileRow*16u)*K + k, K, gl_CooperativeMatrixLayoutRowMajor);
+        coopMatLoad(matB, B, k*N + tileCol*16u, N, gl_CooperativeMatrixLayoutRowMajor);
+        acc = coopMatMulAdd(matA, matB, acc);
+    }
+    coopMatStore(acc, C, (tileRow*16u)*N + tileCol*16u, N, gl_CooperativeMatrixLayoutRowMajor);
+}

@@ -1,0 +1,48 @@
+# Measured on Linux 7.0.0-31-generic, NVIDIA 580.178.04, Tue Dec  1 12:38:53 PM UTC 2026
+
+## probe
+
+### NVIDIA GeForce RTX 3060 ###
+  coopmat configs: 11
+   16x16x16 A=f16 B=f16 C=f16 ->f16 sat=0 Subgroup
+   16x 8x16 A=f16 B=f16 C=f16 ->f16 sat=0 Subgroup
+   16x 8x8  A=f16 B=f16 C=f16 ->f16 sat=0 Subgroup
+   16x16x16 A=f16 B=f16 C=f32 ->f32 sat=0 Subgroup
+   16x 8x16 A=f16 B=f16 C=f32 ->f32 sat=0 Subgroup
+   16x 8x8  A=f16 B=f16 C=f32 ->f32 sat=0 Subgroup
+   16x16x32 A=u8  B=u8  C=u32 ->u32 sat=0 Subgroup
+   16x16x32 A=s8  B=s8  C=s32 ->s32 sat=0 Subgroup
+   16x 8x32 A=u8  B=u8  C=u32 ->u32 sat=0 Subgroup
+   16x 8x32 A=s8  B=s8  C=s32 ->s32 sat=0 Subgroup
+   16x16x16 A=?   B=?   C=f32 ->f32 sat=0 Subgroup
+
+### NVIDIA TITAN V ###
+  coopmat configs: 0
+
+### llvmpipe (LLVM 21.1.8, 256 bits) ###
+  coopmat configs: 4
+    8x 8x8  A=f16 B=f16 C=f16 ->f16 sat=0 Subgroup
+    8x 8x8  A=f16 B=f16 C=f32 ->f32 sat=0 Subgroup
+    8x 8x8  A=u8  B=u8  C=u32 ->u32 sat=0 Subgroup
+    8x 8x8  A=s8  B=s8  C=s32 ->s32 sat=0 Subgroup
+
+=== device groups: 3 ===
+  group 0: 1 device(s), subsetAlloc=0
+  group 1: 1 device(s), subsetAlloc=0
+  group 2: 1 device(s), subsetAlloc=0
+
+## runner on 3060
+device: NVIDIA GeForce RTX 3060
+cooperative-matrix configs: 11 ; 16x16x16 f16->f32 present: YES
+GEMM 2048x2048x2048 x50 : 43.050 ms total, 20.0 TFLOP/s (FP16->FP32, tensor path)
+  verify C[0,0] = 15.9395 (ref 15.9395, rel 0.00e+00) ok
+  verify C[37,53] = -5.9766 (ref -5.9766, rel 0.00e+00) ok
+  verify C[74,106] = -4.0049 (ref -4.0049, rel 0.00e+00) ok
+  verify C[111,159] = -12.0293 (ref -12.0293, rel 0.00e+00) ok
+RESULT: verified ok — tensor-core GEMM over Vulkan
+
+## runner on Titan V
+device: NVIDIA TITAN V
+cooperative-matrix configs: 0 ; 16x16x16 f16->f32 present: NO
+>>> This device does NOT expose the tensor-core config to Vulkan. Cannot run the coopmat path here.
+exit=3

@@ -1,0 +1,45 @@
+#version 450 core
+// Register-blocked cooperative-matrix GEMM: C(MxN)=A(MxK)*B(KxN), FP16 in, FP32 accumulate.
+// Each subgroup computes an (RM*16)x(RN*16) output block from a grid of 16x16 tensor-core
+// tiles, reusing each loaded A/B fragment across the block -> higher arithmetic intensity.
+// On NVIDIA Turing+/Ampere the coopMatMulAdd lowers to tensor-core HMMA.
+#extension GL_KHR_cooperative_matrix : enable
+#extension GL_KHR_memory_scope_semantics : enable
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : enable
+#extension GL_EXT_shader_explicit_arithmetic_types : enable
+#extension GL_EXT_control_flow_attributes : enable
+
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+
+layout(constant_id = 0) const uint M = 2048;
+layout(constant_id = 1) const uint N = 2048;
+layout(constant_id = 2) const uint K = 2048;
+
+layout(binding = 0) readonly  buffer BufA { float16_t A[]; };
+layout(binding = 1) readonly  buffer BufB { float16_t B[]; };
+layout(binding = 2) writeonly buffer BufC { float     C[]; };
+
+const uint RM = 4u, RN = 4u;   // 16x16 accumulator tiles per subgroup (64x64 block)
+
+void main() {
+    uint baseRow = gl_WorkGroupID.y * (RM*16u);
+    uint baseCol = gl_WorkGroupID.x * (RN*16u);
+
+    coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> acc[RM][RN];
+    [[unroll]] for (uint r=0u;r<RM;r++) [[unroll]] for (uint c=0u;c<RN;c++)
+        acc[r][c] = coopmat<float, gl_ScopeSubgroup, 16,16, gl_MatrixUseAccumulator>(0.0);
+
+    for (uint k=0u; k<K; k+=16u) {
+        coopmat<float16_t, gl_ScopeSubgroup, 16,16, gl_MatrixUseA> matA[RM];
+        coopmat<float16_t, gl_ScopeSubgroup, 16,16, gl_MatrixUseB> matB[RN];
+        [[unroll]] for (uint r=0u;r<RM;r++)
+            coopMatLoad(matA[r], A, (baseRow + r*16u)*K + k, K, gl_CooperativeMatrixLayoutRowMajor);
+        [[unroll]] for (uint c=0u;c<RN;c++)
+            coopMatLoad(matB[c], B, k*N + baseCol + c*16u, N, gl_CooperativeMatrixLayoutRowMajor);
+        [[unroll]] for (uint r=0u;r<RM;r++) [[unroll]] for (uint c=0u;c<RN;c++)
+            acc[r][c] = coopMatMulAdd(matA[r], matB[c], acc[r][c]);
+    }
+
+    [[unroll]] for (uint r=0u;r<RM;r++) [[unroll]] for (uint c=0u;c<RN;c++)
+        coopMatStore(acc[r][c], C, (baseRow + r*16u)*N + baseCol + c*16u, N, gl_CooperativeMatrixLayoutRowMajor);
+}
