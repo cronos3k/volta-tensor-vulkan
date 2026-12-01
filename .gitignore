@@ -1,5 +1,4 @@
-runner
-coopmat_probe
-cm
-cmnv
-*.spv
+coopmat_probe/coopmat_probe
+vkcoop_gemm/runner
+vkcoop_gemm/*.spv
+vkcuda_bridge/vkcuda_gemm
