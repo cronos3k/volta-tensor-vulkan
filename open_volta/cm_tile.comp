@@ -1,0 +1,81 @@
+#version 450 core
+// Standard VK_KHR_cooperative_matrix test: D(MxN,f32) = A(MxK,f16) * B(KxN,f16) + C(MxN,f32)
+// One subgroup per 16x16 output tile. LA/LB/LC select the memory layout used for A, B and C/D
+// (0 = row major, 1 = column major) so every load/store path of the driver gets exercised.
+#extension GL_KHR_cooperative_matrix : enable
+#extension GL_KHR_memory_scope_semantics : enable
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : enable
+#extension GL_EXT_shader_explicit_arithmetic_types : enable
+
+#ifndef LA
+#define LA 0
+#endif
+#ifndef LB
+#define LB 0
+#endif
+#ifndef LC
+#define LC 0
+#endif
+#ifndef CT
+#define CT float   // accumulator element type: float or float16_t
+#endif
+
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+
+layout(constant_id = 0) const uint M = 16;
+layout(constant_id = 1) const uint N = 16;
+layout(constant_id = 2) const uint K = 16;
+
+layout(binding = 0) readonly  buffer BufA { float16_t A[]; };
+layout(binding = 1) readonly  buffer BufB { float16_t B[]; };
+layout(binding = 2) readonly  buffer BufC { CT C[]; };
+layout(binding = 3) writeonly buffer BufD { CT D[]; };
+
+void main() {
+    uint row = gl_WorkGroupID.y * 16u;
+    uint col = gl_WorkGroupID.x * 16u;
+
+    coopmat<CT, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> acc;
+#ifdef CCOND
+    // accumulator comes out of control flow the compiler cannot fold (like the CTS OpConstantNull tests)
+    if (gl_NumWorkGroups.x != 12345u)
+        coopMatLoad(acc, C, row * N + col, N, gl_CooperativeMatrixLayoutRowMajor);
+    else
+        acc = coopmat<CT, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(CT(0));
+#elif defined(CZERO)
+    acc = coopmat<CT, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(CT(0));   // constant accumulator
+#elif LC == 0
+    coopMatLoad(acc, C, row * N + col, N, gl_CooperativeMatrixLayoutRowMajor);
+#else
+    coopMatLoad(acc, C, col * M + row, M, gl_CooperativeMatrixLayoutColumnMajor);
+#endif
+
+    for (uint k = 0u; k < K; k += 16u) {
+        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
+        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
+#if LA == 0
+        coopMatLoad(a, A, row * K + k, K, gl_CooperativeMatrixLayoutRowMajor);
+#else
+        coopMatLoad(a, A, k * M + row, M, gl_CooperativeMatrixLayoutColumnMajor);
+#endif
+#if LB == 0
+        coopMatLoad(b, B, k * N + col, N, gl_CooperativeMatrixLayoutRowMajor);
+#else
+        coopMatLoad(b, B, col * K + k, K, gl_CooperativeMatrixLayoutColumnMajor);
+#endif
+#ifdef KEEPC
+        // keep the old accumulator alive across the muladd so the driver cannot accumulate in place
+        coopmat<CT, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> c0 = acc;
+        acc = coopMatMulAdd(a, b, c0);
+        acc = acc + c0 * CT(0);
+#else
+        acc = coopMatMulAdd(a, b, acc);
+#endif
+    }
+
+#if LC == 0
+    coopMatStore(acc, D, row * N + col, N, gl_CooperativeMatrixLayoutRowMajor);
+#else
+    coopMatStore(acc, D, col * M + row, M, gl_CooperativeMatrixLayoutColumnMajor);
+#endif
+}

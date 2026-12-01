@@ -1,0 +1,274 @@
+From bbaf39e030397a98217646ad4166eee9f12c166b Mon Sep 17 00:00:00 2001
+From: ghmk <gk@ghmk.de>
+Date: Tue, 1 Dec 2026 18:10:16 +0100
+Subject: [PATCH 2/3] nak,nvk: f16 accumulators for Volta HMMA.884, keep STEPs
+ in order
+
+HMMA.884.F16.F16 accumulates four f16 per STEP and only has STEP0/1.
+Its accumulator fragment is laid out differently from the f32 one
+(each lane holds 8 consecutive columns of one row); the layout was
+probed on a TITAN V by multiplying with an identity matrix.
+
+The STEPs of one HMMA.884 slice are not independent: if the scheduler
+moves STEP1 away from its STEP0 (e.g. STEP0 of all slices first) the
+hardware returns garbage.  Serialize them in the instruction
+schedulers like memory ops.
+
+Exposes 16x16x16 f16 * f16 + f16 -> f16 in addition to the f32
+accumulator configuration.  128/128 layout/size/type combinations of
+the standalone test now match a CPU reference bit for bit.
+---
+ .../compiler/nak/opt_instr_sched_common.rs    |  7 +++
+ src/nouveau/compiler/nak/sm70_encode.rs       | 18 ++++--
+ .../compiler/nak/sm75_instr_latencies.rs      |  3 +
+ src/nouveau/compiler/nak_nir_lower_cmat.c     | 57 +++++++++++++------
+ src/nouveau/vulkan/nvk_physical_device.c      | 35 +++++++-----
+ 5 files changed, 81 insertions(+), 39 deletions(-)
+
+diff --git a/src/nouveau/compiler/nak/opt_instr_sched_common.rs b/src/nouveau/compiler/nak/opt_instr_sched_common.rs
+index 5dab30b..55e033f 100644
+--- a/src/nouveau/compiler/nak/opt_instr_sched_common.rs
++++ b/src/nouveau/compiler/nak/opt_instr_sched_common.rs
+@@ -185,6 +185,13 @@ pub fn side_effect_type(op: &Op) -> SideEffect {
+         | Op::MemBar(_) => SideEffect::Memory,
+ 
+         // Matrix ops
++        // The STEPs of a Volta HMMA.884 are not independent instructions:
++        // STEPn has to directly follow STEPn-1 of the same slice in the HMMA
++        // stream.  Serialize them like memory ops so they stay in the order
++        // we emitted them in.
++        Op::Hmma(op) if matches!(op.mat_size, HmmaSize::M8N8K4(_)) => {
++            SideEffect::Memory
++        }
+         Op::Imma(_) | Op::Hmma(_) | Op::Movm(_) => SideEffect::None,
+ 
+         // Control-flow ops
+diff --git a/src/nouveau/compiler/nak/sm70_encode.rs b/src/nouveau/compiler/nak/sm70_encode.rs
+index 8efc628..3d365a8 100644
+--- a/src/nouveau/compiler/nak/sm70_encode.rs
++++ b/src/nouveau/compiler/nak/sm70_encode.rs
+@@ -4655,19 +4655,25 @@ impl SM70Op for OpHmma {
+ 
+     fn encode(&self, e: &mut SM70Encoder<'_>) {
+         if let HmmaSize::M8N8K4(step) = self.mat_size {
+-            // Volta HMMA.884.F32.F32.STEPn dst, a.ROW, b.COL, c
+-            // Encoding measured on a TITAN V (GV100).
+-            assert!(step < 4);
++            // Volta HMMA.884.{F16.F16,F32.F32}.STEPn dst, a.ROW, b.COL, c
++            // Encoding measured on a TITAN V (GV100).  With an f32
++            // accumulator there are four STEPs of two elements each, with an
++            // f16 accumulator two STEPs of four elements each.
+             assert!(self.src_type == FloatType::F16);
+-            assert!(self.dst_type == FloatType::F32);
++            let acc_f32 = match self.dst_type {
++                FloatType::F16 => false,
++                FloatType::F32 => true,
++                _ => panic!("Invalid HMMA.884 accumulator type"),
++            };
++            assert!(step < if acc_f32 { 4 } else { 2 });
+             e.set_opcode(0x236);
+             e.set_dst(&self.dst);
+             e.set_reg_src(24..32, &self.srcs[0]);
+             e.set_reg_src(32..40, &self.srcs[1]);
+             e.set_reg_src(64..72, &self.srcs[2]);
+             e.set_bit(74, true); // SRC1.COL
+-            e.set_bit(76, true); // F32 accumulator in
+-            e.set_bit(78, true); // F32 accumulator out
++            e.set_bit(76, acc_f32);
++            e.set_bit(78, acc_f32);
+             e.set_field(79..81, step);
+             return;
+         }
+diff --git a/src/nouveau/compiler/nak/sm75_instr_latencies.rs b/src/nouveau/compiler/nak/sm75_instr_latencies.rs
+index c51ac8f..f5f4901 100644
+--- a/src/nouveau/compiler/nak/sm75_instr_latencies.rs
++++ b/src/nouveau/compiler/nak/sm75_instr_latencies.rs
+@@ -106,6 +106,9 @@ impl RegLatencySM75 {
+                 (HmmaSize::M8N8K4(_), FloatType::F32) => {
+                     RedirectedHMMA_884_F32(op_reg_idx)
+                 }
++                (HmmaSize::M8N8K4(_), FloatType::F16) => {
++                    RedirectedHMMA_884_F16(op_reg_idx)
++                }
+                 _ => panic!("Illegal HMMA in reg category {}", h),
+             },
+             Op::Ipa(_) => Decoupled,
+diff --git a/src/nouveau/compiler/nak_nir_lower_cmat.c b/src/nouveau/compiler/nak_nir_lower_cmat.c
+index 9a2f7d7..0f7a219 100644
+--- a/src/nouveau/compiler/nak_nir_lower_cmat.c
++++ b/src/nouveau/compiler/nak_nir_lower_cmat.c
+@@ -140,14 +140,15 @@ static unsigned
+ get_cmat_length(struct glsl_cmat_description matrix_desc)
+ {
+    if (cmat_is_volta()) {
+-      /* Only the 16x16x16 f16 * f16 + f32 configuration is exposed. */
++      /* Only 16x16x16 f16 * f16 + {f16,f32} is exposed. */
+       assert(matrix_desc.rows == 16 && matrix_desc.cols == 16);
+-      if (matrix_desc.element_type == GLSL_TYPE_FLOAT16) {
+-         assert(matrix_desc.use != GLSL_CMAT_USE_ACCUMULATOR);
+-         return 16;
++      if (matrix_desc.use == GLSL_CMAT_USE_ACCUMULATOR) {
++         assert(matrix_desc.element_type == GLSL_TYPE_FLOAT16 ||
++                matrix_desc.element_type == GLSL_TYPE_FLOAT);
++         return 8;
+       }
+-      assert(matrix_desc.element_type == GLSL_TYPE_FLOAT);
+-      return 8;
++      assert(matrix_desc.element_type == GLSL_TYPE_FLOAT16);
++      return 16;
+    }
+ 
+    return get_cmat_size(matrix_desc) / NAK_SUBGROUP_SIZE;
+@@ -379,8 +380,15 @@ compute_mat_16x16(struct nir_builder *b, nir_def *lane_id,
+  *
+  *    A[idx]   = A[8 * g1 + 4 * hi + lo][idx]          idx = 0..15
+  *    B[idx]   = B[idx][8 * g2 + 4 * hi + lo]          idx = 0..15
++ *
++ * f32 accumulator (HMMA.884.F32.F32, STEPn covers idx 2n..2n+1):
++ *
+  *    C[idx]   = C[8 * g1 + 4 * hi + (lane & 1) + 2 * ((idx >> 1) & 1)]
+  *                [8 * g2 + (lane & 2) + (idx & 1) + 4 * (idx >> 2)]   idx = 0..7
++ *
++ * f16 accumulator (HMMA.884.F16.F16, STEPn covers idx 4n..4n+3):
++ *
++ *    C[idx]   = C[8 * g1 + 4 * hi + lo][8 * g2 + idx]                 idx = 0..7
+  */
+ static void
+ compute_matrix_offsets_volta(struct nir_builder *b,
+@@ -396,16 +404,21 @@ compute_matrix_offsets_volta(struct nir_builder *b,
+    nir_def *hi = nir_ushr_imm(b, lane_id, 4);
+    nir_def *row, *col;
+ 
+-   if (bit_size == 16 && desc.use == GLSL_CMAT_USE_A) {
++   if (desc.use == GLSL_CMAT_USE_A) {
+       row = nir_iadd(b, nir_iadd(b, nir_imul_imm(b, g1, 8),
+                                     nir_imul_imm(b, hi, 4)), lo);
+       col = nir_imm_int(b, idx);
+-   } else if (bit_size == 16 && desc.use == GLSL_CMAT_USE_B) {
++   } else if (desc.use == GLSL_CMAT_USE_B) {
+       row = nir_imm_int(b, idx);
+       col = nir_iadd(b, nir_iadd(b, nir_imul_imm(b, g2, 8),
+                                     nir_imul_imm(b, hi, 4)), lo);
++   } else if (bit_size == 16) {
++      assert(desc.use == GLSL_CMAT_USE_ACCUMULATOR && idx < 8);
++      row = nir_iadd(b, nir_iadd(b, nir_imul_imm(b, g1, 8),
++                                    nir_imul_imm(b, hi, 4)), lo);
++      col = nir_iadd_imm(b, nir_imul_imm(b, g2, 8), idx);
+    } else {
+-      assert(bit_size == 32 && idx < 8);
++      assert(desc.use == GLSL_CMAT_USE_ACCUMULATOR && idx < 8);
+       row = nir_iadd(b, nir_iadd(b, nir_imul_imm(b, g1, 8),
+                                     nir_imul_imm(b, hi, 4)),
+                         nir_iand_imm(b, lane_id, 1));
+@@ -601,9 +614,10 @@ lower_cmat_muladd(nir_builder *b, nir_intrinsic_instr *intr, nir_def *cmat_a,
+    return nir_vec(b, d_comps, dst_length);
+ }
+ 
+-/* Volta: a 16x16x16 muladd is 4 k-slices of 4 HMMA.884 STEPs each.  Every
+- * STEP takes 4 f16 of A and of B (two registers each) and accumulates into
+- * one pair of f32 accumulator elements.
++/* Volta: a 16x16x16 muladd is 4 k-slices of HMMA.884 STEPs.  Every STEP
++ * takes 4 f16 of A and of B (two registers each) and accumulates into two
++ * registers worth of accumulator elements: 4 STEPs of 2 elements with an f32
++ * accumulator, 2 STEPs of 4 elements with an f16 one.
+  */
+ static nir_def *
+ lower_cmat_muladd_volta(nir_builder *b, nir_intrinsic_instr *intr,
+@@ -614,34 +628,41 @@ lower_cmat_muladd_volta(nir_builder *b, nir_intrinsic_instr *intr,
+ {
+    assert(a_desc.element_type == GLSL_TYPE_FLOAT16 &&
+           b_desc.element_type == GLSL_TYPE_FLOAT16 &&
+-          c_desc.element_type == GLSL_TYPE_FLOAT);
++          (c_desc.element_type == GLSL_TYPE_FLOAT ||
++           c_desc.element_type == GLSL_TYPE_FLOAT16));
+    assert(cmat_a->num_components == 16 && cmat_b->num_components == 16 &&
+           cmat_c->num_components == 8);
+    assert(!nir_intrinsic_saturate(intr));
+ 
++   const unsigned num_steps = cmat_c->bit_size == 32 ? 4 : 2;
++   const unsigned step_elems = 8 / num_steps;
++
+    nir_def *acc[4];
+-   for (unsigned step = 0; step < 4; step++)
+-      acc[step] = nir_channels(b, cmat_c, 0x3 << (2 * step));
++   for (unsigned step = 0; step < num_steps; step++) {
++      acc[step] = nir_channels(b, cmat_c,
++                               BITFIELD_MASK(step_elems) << (step_elems * step));
++   }
+ 
+    for (unsigned slice = 0; slice < 4; slice++) {
+       nir_def *a_slice = nir_channels(b, cmat_a, 0xf << (4 * slice));
+       nir_def *b_slice = nir_channels(b, cmat_b, 0xf << (4 * slice));
+ 
+-      for (unsigned step = 0; step < 4; step++) {
++      for (unsigned step = 0; step < num_steps; step++) {
+          const struct nak_nir_cmat_mul_add_flags flags = {
+             .cmat_type = NAK_CMAT_TYPE_M8N8K4_FLOAT,
+             .a_type = GLSL_TYPE_FLOAT16,
+             .b_type = GLSL_TYPE_FLOAT16,
+             .step = step,
+          };
+-         acc[step] = nir_cmat_muladd_nv(b, 2, a_slice, b_slice, acc[step],
++         acc[step] = nir_cmat_muladd_nv(b, step_elems, a_slice, b_slice,
++                                        acc[step],
+                                         .flags = NAK_AS_U32(flags));
+       }
+    }
+ 
+    nir_def *d_comps[8];
+    for (unsigned i = 0; i < 8; i++)
+-      d_comps[i] = nir_channel(b, acc[i / 2], i % 2);
++      d_comps[i] = nir_channel(b, acc[i / step_elems], i % step_elems);
+ 
+    return nir_vec(b, d_comps, 8);
+ }
+diff --git a/src/nouveau/vulkan/nvk_physical_device.c b/src/nouveau/vulkan/nvk_physical_device.c
+index c42455e..2ee3486 100644
+--- a/src/nouveau/vulkan/nvk_physical_device.c
++++ b/src/nouveau/vulkan/nvk_physical_device.c
+@@ -2045,22 +2045,27 @@ nvk_GetPhysicalDeviceCooperativeMatrixPropertiesKHR(VkPhysicalDevice physicalDev
+    if (pdev->info.cls_compute < VOLTA_COMPUTE_A)
+       return VK_SUCCESS;
+ 
+-   /* Volta only has HMMA.884 with an f32 accumulator wired up so far. */
++   /* Volta only has HMMA.884 */
+    if (pdev->info.sm == 70) {
+-      vk_outarray_append_typed(VkCooperativeMatrixPropertiesKHR, &out, p)
+-      {
+-         *p = (struct VkCooperativeMatrixPropertiesKHR){
+-            .sType = VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR,
+-            .MSize = 16,
+-            .NSize = 16,
+-            .KSize = 16,
+-            .AType = VK_COMPONENT_TYPE_FLOAT16_KHR,
+-            .BType = VK_COMPONENT_TYPE_FLOAT16_KHR,
+-            .CType = VK_COMPONENT_TYPE_FLOAT32_KHR,
+-            .ResultType = VK_COMPONENT_TYPE_FLOAT32_KHR,
+-            .saturatingAccumulation = false,
+-            .scope = VK_SCOPE_SUBGROUP_KHR,
+-         };
++      for (int use_result_f32 = 0; use_result_f32 < 2; use_result_f32++) {
++         const VkComponentTypeKHR type_cd = use_result_f32 ?
++            VK_COMPONENT_TYPE_FLOAT32_KHR : VK_COMPONENT_TYPE_FLOAT16_KHR;
++
++         vk_outarray_append_typed(VkCooperativeMatrixPropertiesKHR, &out, p)
++         {
++            *p = (struct VkCooperativeMatrixPropertiesKHR){
++               .sType = VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR,
++               .MSize = 16,
++               .NSize = 16,
++               .KSize = 16,
++               .AType = VK_COMPONENT_TYPE_FLOAT16_KHR,
++               .BType = VK_COMPONENT_TYPE_FLOAT16_KHR,
++               .CType = type_cd,
++               .ResultType = type_cd,
++               .saturatingAccumulation = false,
++               .scope = VK_SCOPE_SUBGROUP_KHR,
++            };
++         }
+       }
+       return vk_outarray_status(&out);
+    }
+-- 
+2.53.0
+

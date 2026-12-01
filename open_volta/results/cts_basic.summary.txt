@@ -1,0 +1,6 @@
+Test run totals:
+  Passed:        83/85 (97.6%)
+  Failed:        0/85 (0.0%)
+  Not supported: 2/85 (2.4%)
+  Warnings:      0/85 (0.0%)
+  Waived:        0/85 (0.0%)

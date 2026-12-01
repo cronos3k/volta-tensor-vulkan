@@ -1,0 +1,129 @@
+acc=f32 LA=0 LB=0 LC=0 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=0 LC=0 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 1.98e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=0 LC=0 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=0 LC=0 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 1.81e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=0 LC=0 dims=[256 256 256] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=0 LC=0 dims=[256 256 256] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 4.71e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=0 LC=0 dims=[1024 1024 1024] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=0 LC=0 dims=[1024 1024 1024] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 5.99e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=0 LC=1 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=0 LC=1 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 1.98e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=0 LC=1 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=0 LC=1 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 1.81e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=0 LC=1 dims=[256 256 256] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=0 LC=1 dims=[256 256 256] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 4.71e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=0 LC=1 dims=[1024 1024 1024] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=0 LC=1 dims=[1024 1024 1024] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 5.99e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=1 LC=0 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=1 LC=0 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 1.98e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=1 LC=0 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=1 LC=0 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 1.81e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=1 LC=0 dims=[256 256 256] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=1 LC=0 dims=[256 256 256] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 4.71e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=1 LC=0 dims=[1024 1024 1024] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=1 LC=0 dims=[1024 1024 1024] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 5.99e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=1 LC=1 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=1 LC=1 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 1.98e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=1 LC=1 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=1 LC=1 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 1.81e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=1 LC=1 dims=[256 256 256] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=1 LC=1 dims=[256 256 256] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 4.71e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=0 LB=1 LC=1 dims=[1024 1024 1024] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=0 LB=1 LC=1 dims=[1024 1024 1024] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 5.99e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=0 LC=0 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=0 LC=0 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 1.98e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=0 LC=0 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=0 LC=0 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 1.81e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=0 LC=0 dims=[256 256 256] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=0 LC=0 dims=[256 256 256] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 4.71e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=0 LC=0 dims=[1024 1024 1024] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=0 LC=0 dims=[1024 1024 1024] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 5.99e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=0 LC=1 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=0 LC=1 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 1.98e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=0 LC=1 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=0 LC=1 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 1.81e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=0 LC=1 dims=[256 256 256] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=0 LC=1 dims=[256 256 256] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 4.71e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=0 LC=1 dims=[1024 1024 1024] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=0 LC=1 dims=[1024 1024 1024] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 5.99e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=1 LC=0 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=1 LC=0 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 1.98e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=1 LC=0 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=1 LC=0 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 1.81e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=1 LC=0 dims=[256 256 256] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=1 LC=0 dims=[256 256 256] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 4.71e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=1 LC=0 dims=[1024 1024 1024] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=1 LC=0 dims=[1024 1024 1024] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 5.99e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=1 LC=1 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=1 LC=1 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 1.98e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=1 LC=1 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=1 LC=1 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 1.81e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=1 LC=1 dims=[256 256 256] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=1 LC=1 dims=[256 256 256] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 4.71e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f32 LA=1 LB=1 LC=1 dims=[1024 1024 1024] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f32 LA=1 LB=1 LC=1 dims=[1024 1024 1024] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 5.99e-07, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=0 LC=0 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=0 LC=0 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 0.000369, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=0 LC=0 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=0 LC=0 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 0.000543, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=0 LC=0 dims=[256 256 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=0 LC=0 dims=[256 256 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 0.00111, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=0 LC=0 dims=[1024 1024 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=0 LC=0 dims=[1024 1024 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 0.00135, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=0 LC=1 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=0 LC=1 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 0.000369, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=0 LC=1 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=0 LC=1 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 0.000543, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=0 LC=1 dims=[256 256 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=0 LC=1 dims=[256 256 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 0.00111, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=0 LC=1 dims=[1024 1024 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=0 LC=1 dims=[1024 1024 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 0.00135, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=1 LC=0 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=1 LC=0 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 0.000369, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=1 LC=0 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=1 LC=0 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 0.000543, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=1 LC=0 dims=[256 256 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=1 LC=0 dims=[256 256 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 0.00111, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=1 LC=0 dims=[1024 1024 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=1 LC=0 dims=[1024 1024 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 0.00135, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=1 LC=1 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=1 LC=1 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 0.000369, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=1 LC=1 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=1 LC=1 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 0.000543, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=1 LC=1 dims=[256 256 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=1 LC=1 dims=[256 256 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 0.00111, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=0 LB=1 LC=1 dims=[1024 1024 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=0 LB=1 LC=1 dims=[1024 1024 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 0.00135, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=0 LC=0 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=0 LC=0 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 0.000369, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=0 LC=0 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=0 LC=0 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 0.000543, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=0 LC=0 dims=[256 256 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=0 LC=0 dims=[256 256 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 0.00111, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=0 LC=0 dims=[1024 1024 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=0 LC=0 dims=[1024 1024 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 0.00135, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=0 LC=1 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=0 LC=1 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 0.000369, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=0 LC=1 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=0 LC=1 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 0.000543, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=0 LC=1 dims=[256 256 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=0 LC=1 dims=[256 256 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 0.00111, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=0 LC=1 dims=[1024 1024 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=0 LC=1 dims=[1024 1024 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 0.00135, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=1 LC=0 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=1 LC=0 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 0.000369, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=1 LC=0 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=1 LC=0 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 0.000543, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=1 LC=0 dims=[256 256 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=1 LC=0 dims=[256 256 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 0.00111, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=1 LC=0 dims=[1024 1024 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=1 LC=0 dims=[1024 1024 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 0.00135, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=1 LC=1 dims=[16 16 16] mode=0 rc=0 :: verify (exact-arithmetic inputs): 256/256 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=1 LC=1 dims=[16 16 16] mode=1 rc=0 :: verify (arbitrary f16 inputs): 256 elements, max err relative to sum|terms| = 0.000369, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=1 LC=1 dims=[48 64 32] mode=0 rc=0 :: verify (exact-arithmetic inputs): 3072/3072 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=1 LC=1 dims=[48 64 32] mode=1 rc=0 :: verify (arbitrary f16 inputs): 3072 elements, max err relative to sum|terms| = 0.000543, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=1 LC=1 dims=[256 256 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 65536/65536 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=1 LC=1 dims=[256 256 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 65536 elements, max err relative to sum|terms| = 0.00111, NaN/unwritten=0, out-of-tolerance=0 => PASS
+acc=f16 LA=1 LB=1 LC=1 dims=[1024 1024 64] mode=0 rc=0 :: verify (exact-arithmetic inputs): 1048576/1048576 elements bit-identical to CPU, NaN/unwritten=0, mismatches=0 => PASS
+acc=f16 LA=1 LB=1 LC=1 dims=[1024 1024 64] mode=1 rc=0 :: verify (arbitrary f16 inputs): 1048576 elements, max err relative to sum|terms| = 0.00135, NaN/unwritten=0, out-of-tolerance=0 => PASS
+SUITE: 128/128 passed

@@ -1,0 +1,129 @@
+From f7f6928718ca0c4c4fa99760c8423f473740de0c Mon Sep 17 00:00:00 2001
+From: ghmk <gk@ghmk.de>
+Date: Tue, 1 Dec 2026 18:31:04 +0100
+Subject: [PATCH 3/3] nak: Volta HMMA.884 result latency and accumulator
+ conversions
+
+Two things the Vulkan CTS cooperative matrix tests found on a TITAN V:
+
+* Waiting for the write barrier of an HMMA.884 is not enough, a
+  consumer issued too soon after it still reads the old accumulator.
+  Give the instruction the RedirectedHMMA_884 latencies of the SM75
+  tables (13 cycles with an f16 accumulator, 10 with f32) instead of
+  the generic 6.  Measured: the f16 variant fails below 10 cycles.
+
+* f16 <-> f32 accumulator conversions have to move elements between
+  lanes because the two fragment layouts differ.
+
+dEQP-VK.compute.pipeline.cooperative_matrix.* on a TITAN V (nouveau):
+354 passed, 0 failed, 17570 not supported.
+---
+ src/nouveau/compiler/nak/sm70.rs          | 11 +++++
+ src/nouveau/compiler/nak_nir_lower_cmat.c | 55 ++++++++++++++++++++++-
+ 2 files changed, 64 insertions(+), 2 deletions(-)
+
+diff --git a/src/nouveau/compiler/nak/sm70.rs b/src/nouveau/compiler/nak/sm70.rs
+index 915784b..a9ba890 100644
+--- a/src/nouveau/compiler/nak/sm70.rs
++++ b/src/nouveau/compiler/nak/sm70.rs
+@@ -48,6 +48,17 @@ impl ShaderModel70 {
+                 } else {
+                     (13, 14)
+                 }
++                // HMMA.884 is a redirected instruction.  Waiting for its
++                // write barrier is not enough, consumers also have to keep
++                // their distance.  These are the RedirectedHMMA_884 numbers
++                // of the SM75 tables; on a TITAN V the f16 variant returns
++                // stale accumulators below 10 cycles.
++                Op::Hmma(h) if matches!(h.mat_size, HmmaSize::M8N8K4(_)) => {
++                    match h.dst_type {
++                        FloatType::F16 => (13, 13),
++                        _ => (10, 13),
++                    }
++                }
+                 _ => (6, 13)
+             }
+         } else {
+diff --git a/src/nouveau/compiler/nak_nir_lower_cmat.c b/src/nouveau/compiler/nak_nir_lower_cmat.c
+index 0f7a219..c836653 100644
+--- a/src/nouveau/compiler/nak_nir_lower_cmat.c
++++ b/src/nouveau/compiler/nak_nir_lower_cmat.c
+@@ -667,6 +667,45 @@ lower_cmat_muladd_volta(nir_builder *b, nir_intrinsic_instr *intr,
+    return nir_vec(b, d_comps, 8);
+ }
+ 
++/* Volta: the f16 and the f32 accumulator fragments keep their elements in
++ * different lanes.  Within the four lanes sharing (g1, g2, hi):
++ *
++ *    f16:  lane lo holds row lo,                    columns 0..7
++ *    f32:  lane lo holds rows (lo & 1), (lo & 1) + 2, columns (lo & 2) + {0, 1, 4, 5}
++ *
++ * so element n of the f32 layout in lane lo is element
++ * (lo & 2) + (n & 1) + 4 * (n >> 2) of the f16 layout in lane
++ * (lo & 1) + (n & 2).  The same shuffle converts in the other direction.
++ */
++static nir_def *
++volta_swap_accumulator_layout(nir_builder *b, nir_def *cmat)
++{
++   assert(cmat->num_components == 8);
++
++   nir_def *lane_id = nir_load_subgroup_invocation(b);
++   nir_def *lane0 = nir_iand_imm(b, lane_id, ~2u);
++   nir_def *lane1 = nir_ior_imm(b, lane_id, 2);
++   nir_def *cond = nir_ieq_imm(b, nir_iand_imm(b, lane_id, 2), 0);
++
++   nir_def *lo = nir_channels(b, cmat, 0x0f);
++   nir_def *hi = nir_channels(b, cmat, 0xf0);
++
++   /* [lane parity][half] */
++   nir_def *src[2][2] = {
++      { nir_shuffle(b, lo, lane0), nir_shuffle(b, hi, lane0) },
++      { nir_shuffle(b, lo, lane1), nir_shuffle(b, hi, lane1) },
++   };
++
++   nir_def *comps[8];
++   for (unsigned n = 0; n < 8; n++) {
++      nir_def *s = src[(n >> 1) & 1][n >> 2];
++      comps[n] = nir_bcsel(b, cond, nir_channel(b, s, n & 1),
++                                    nir_channel(b, s, 2 + (n & 1)));
++   }
++
++   return nir_vec(b, comps, 8);
++}
++
+ static nir_def *
+ lower_cmat_convert(nir_builder *b, nir_intrinsic_instr *intr, nir_def *cmat,
+                    struct glsl_cmat_description a_desc,
+@@ -691,6 +730,20 @@ lower_cmat_convert(nir_builder *b, nir_intrinsic_instr *intr, nir_def *cmat,
+    if (conv_narrows)
+       cmat = nir_build_alu1(b, op, cmat);
+ 
++   if (cmat_is_volta()) {
++      /* A and B only exist as f16, so this is an accumulator conversion. */
++      assert(a_desc.use == GLSL_CMAT_USE_ACCUMULATOR &&
++             d_desc.use == GLSL_CMAT_USE_ACCUMULATOR);
++      if (glsl_base_type_bit_size(src_type) !=
++          glsl_base_type_bit_size(dst_type))
++         cmat = volta_swap_accumulator_layout(b, cmat);
++
++      if (!conv_narrows)
++         cmat = nir_build_alu1(b, op, cmat);
++
++      return cmat;
++   }
++
+    enum nak_matrix_type_layout a_layout = determine_matrix_type(a_desc);
+    enum nak_matrix_type_layout d_layout = determine_matrix_type(d_desc);
+ 
+@@ -1211,8 +1264,6 @@ lower_cmat_instr(nir_builder *b,
+       b->fp_math_ctrl = nir_intrinsic_fp_math_ctrl(intr);
+ 
+       nir_def *cmat = load_cmat_src(b, intr->src[1]);
+-      /* TODO: layout-changing conversions for the Volta fragments */
+-      assert(!cmat_is_volta());
+       nir_def *ret = lower_cmat_convert(b, intr, cmat, src_desc, dst_desc);
+       store_cmat_src(b, intr->src[0], ret);
+ 
+-- 
+2.53.0
+
