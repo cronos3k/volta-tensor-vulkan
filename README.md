@@ -147,4 +147,4 @@ The NAK cooperative-matrix patches in `open_volta/` are intended for upstream su
 
 ## License
 
-To be finalized. **MIT** is recommended, to match Mesa and ease upstreaming of the NAK patches.
+**MIT** — see [`LICENSE`](LICENSE). Chosen to match Mesa and to keep the NAK patches easy to upstream.
