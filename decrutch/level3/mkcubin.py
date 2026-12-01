@@ -40,16 +40,29 @@ class Kernel:
         self.param_bytes = (off + 3) // 4 * 4
 
 def regcount_from_text(lines):
-    """Registers the kernel needs = highest register touched + 1. A register operand may be the
-    base of a 64-bit pair (+1) and the destination of a 128-bit load covers four registers (+3)."""
+    """Register count to declare = highest register actually touched + 3.
+    Measured on the Titan V with the hand-written kernel (top register R45): 46 and 47 hang the launch,
+    48, 49 and 64 run; ptxas declares 48 / 254 for kernels whose top register is R45 / R251. So the
+    requirement is a margin above the top register, not evenness.
+    Widths: operands of HMMA, 64-bit loads/stores, IMAD.WIDE and CS2R are register pairs; a 128-bit load
+    writes four registers."""
     import re
     top = 0
     for t in lines:
-        rs = [int(r) for r in re.findall(r"\bR(\d+)\b", t)]
-        if not rs: continue
-        top = max(top, max(rs) + 1)
-        if ".128" in t: top = max(top, rs[0] + 3)
-    return (top + 2) & ~1          # even, as ptxas emits; 47 instead of 48 for gemm hung the launch on the Titan V
+        t = re.sub(r"^@!?P\w\s+", "", t.strip())
+        parts = t.split(None, 1)
+        if len(parts) < 2: continue
+        mn, ops = parts
+        for k, o in enumerate(ops.split(",")):
+            for r in re.findall(r"\bR(\d+)\b", o):
+                w = 1
+                if mn.startswith("HMMA") or mn.startswith("CS2R"): w = 2
+                elif ".128" in mn and k == 0: w = 4
+                elif ".64" in mn and "[" not in o: w = 2
+                elif "[" in o: w = 2                                   # 64-bit address
+                elif mn.startswith("IMAD.WIDE") and k in (0, 3): w = 2
+                top = max(top, int(r) + w - 1)
+    return top + 3
 
 class StrTab:
     def __init__(self): self.b = bytearray(b"\0"); self.idx = {}

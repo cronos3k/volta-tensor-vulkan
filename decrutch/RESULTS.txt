@@ -1,13 +1,13 @@
-== Linux 7.0.0-31-generic, 580.178.04, Tue Dec  1 03:21:55 PM UTC 2026
+== Linux 7.0.0-31-generic, 580.178.04, Tue Dec  1 03:42:04 PM UTC 2026
 == reference: nvcc-built cubin (../vkcuda_bridge/gemm.cubin)
 --- ../vkcuda_bridge/gemm.cubin :: gemm_blk  (full check 1024^3)
 verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=219) => PASS
 RESULT: PASS
 --- ../vkcuda_bridge/gemm.cubin :: gemm_blk  (4096^3, sampled check + bench)
 verify: 20000 elements checked (corners+random), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=360.719) => PASS
-bench rep 0: 10 launches in 38.022 ms -> 3.802 ms/GEMM, 36.147 TFLOP/s
-bench rep 1: 10 launches in 38.097 ms -> 3.810 ms/GEMM, 36.076 TFLOP/s
-bench rep 2: 10 launches in 38.183 ms -> 3.818 ms/GEMM, 35.995 TFLOP/s
+bench rep 0: 10 launches in 135.492 ms -> 13.549 ms/GEMM, 10.144 TFLOP/s
+bench rep 1: 10 launches in 45.390 ms -> 4.539 ms/GEMM, 30.280 TFLOP/s
+bench rep 2: 10 launches in 45.149 ms -> 4.515 ms/GEMM, 30.441 TFLOP/s
 RESULT: PASS
 == LEVEL 1: nvcc-emitted PTX -> ptxas -> cubin   (tools: ptxas)
 byte-identical to the nvcc -cubin output
@@ -16,9 +16,9 @@ verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs e
 RESULT: PASS
 --- level1/ours.cubin :: gemm_blk  (4096^3, sampled check + bench)
 verify: 20000 elements checked (corners+random), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=360.719) => PASS
-bench rep 0: 10 launches in 86.948 ms -> 8.695 ms/GEMM, 15.807 TFLOP/s
-bench rep 1: 10 launches in 51.811 ms -> 5.181 ms/GEMM, 26.527 TFLOP/s
-bench rep 2: 10 launches in 45.314 ms -> 4.531 ms/GEMM, 30.331 TFLOP/s
+bench rep 0: 10 launches in 41.600 ms -> 4.160 ms/GEMM, 33.038 TFLOP/s
+bench rep 1: 10 launches in 41.232 ms -> 4.123 ms/GEMM, 33.333 TFLOP/s
+bench rep 2: 10 launches in 39.472 ms -> 3.947 ms/GEMM, 34.819 TFLOP/s
 RESULT: PASS
 == LEVEL 2: hand-written / script-generated PTX -> ptxas -> cubin   (tools: ptxas)
 --- level2/gemm_hand.cubin :: gemm_wmma  (full check 1024^3)
@@ -26,36 +26,36 @@ verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs e
 RESULT: PASS
 --- level2/gemm_hand.cubin :: gemm_wmma  (4096^3, sampled check + bench)
 verify: 20000 elements checked (corners+random), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=360.719) => PASS
-bench rep 0: 3 launches in 57.627 ms -> 19.209 ms/GEMM, 7.155 TFLOP/s
-bench rep 1: 3 launches in 58.557 ms -> 19.519 ms/GEMM, 7.041 TFLOP/s
-bench rep 2: 3 launches in 58.897 ms -> 19.632 ms/GEMM, 7.001 TFLOP/s
+bench rep 0: 3 launches in 57.063 ms -> 19.021 ms/GEMM, 7.226 TFLOP/s
+bench rep 1: 3 launches in 56.263 ms -> 18.754 ms/GEMM, 7.328 TFLOP/s
+bench rep 2: 3 launches in 56.498 ms -> 18.833 ms/GEMM, 7.298 TFLOP/s
 RESULT: PASS
 --- level2/gemm_hand.cubin :: gemm_mma16  (full check 1024^3)
 verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=219) => PASS
 RESULT: PASS
 --- level2/gemm_hand.cubin :: gemm_mma16  (4096^3, sampled check + bench)
 verify: 20000 elements checked (corners+random), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=360.719) => PASS
-bench rep 0: 3 launches in 72.927 ms -> 24.309 ms/GEMM, 5.654 TFLOP/s
-bench rep 1: 3 launches in 72.873 ms -> 24.291 ms/GEMM, 5.658 TFLOP/s
-bench rep 2: 3 launches in 70.743 ms -> 23.581 ms/GEMM, 5.828 TFLOP/s
+bench rep 0: 3 launches in 69.813 ms -> 23.271 ms/GEMM, 5.906 TFLOP/s
+bench rep 1: 3 launches in 69.948 ms -> 23.316 ms/GEMM, 5.895 TFLOP/s
+bench rep 2: 3 launches in 69.810 ms -> 23.270 ms/GEMM, 5.906 TFLOP/s
 RESULT: PASS
 --- level2/gemm_hand.cubin :: gemm_mma8  (full check 1024^3)
 verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=219) => PASS
 RESULT: PASS
 --- level2/gemm_hand.cubin :: gemm_mma8  (4096^3, sampled check + bench)
 verify: 20000 elements checked (corners+random), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=360.719) => PASS
-bench rep 0: 3 launches in 151.984 ms -> 50.661 ms/GEMM, 2.713 TFLOP/s
-bench rep 1: 3 launches in 144.594 ms -> 48.198 ms/GEMM, 2.852 TFLOP/s
-bench rep 2: 3 launches in 144.945 ms -> 48.315 ms/GEMM, 2.845 TFLOP/s
+bench rep 0: 3 launches in 144.776 ms -> 48.259 ms/GEMM, 2.848 TFLOP/s
+bench rep 1: 3 launches in 145.557 ms -> 48.519 ms/GEMM, 2.833 TFLOP/s
+bench rep 2: 3 launches in 145.699 ms -> 48.566 ms/GEMM, 2.830 TFLOP/s
 RESULT: PASS
 --- level2/gemm_blk_gen.cubin :: gemm_wmma_blk  (full check 1024^3)
 verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=219) => PASS
 RESULT: PASS
 --- level2/gemm_blk_gen.cubin :: gemm_wmma_blk  (4096^3, sampled check + bench)
 verify: 20000 elements checked (corners+random), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=360.719) => PASS
-bench rep 0: 10 launches in 32.793 ms -> 3.279 ms/GEMM, 41.912 TFLOP/s
-bench rep 1: 10 launches in 33.143 ms -> 3.314 ms/GEMM, 41.468 TFLOP/s
-bench rep 2: 10 launches in 34.232 ms -> 3.423 ms/GEMM, 40.149 TFLOP/s
+bench rep 0: 10 launches in 143.425 ms -> 14.342 ms/GEMM, 9.583 TFLOP/s
+bench rep 1: 10 launches in 100.094 ms -> 10.009 ms/GEMM, 13.731 TFLOP/s
+bench rep 2: 10 launches in 47.016 ms -> 4.702 ms/GEMM, 29.233 TFLOP/s
 RESULT: PASS
 == LEVEL 3: SASS -> cubin with our own assembler + ELF writer   (tools: python3 only, PATH emptied)
 -- 3a: machine words from the listing's hex column, our ELF container
@@ -74,34 +74,69 @@ verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs e
 RESULT: PASS
 --- level3/gemm_3a.cubin :: gemm_blk  (4096^3, sampled check + bench)
 verify: 20000 elements checked (corners+random), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=360.719) => PASS
-bench rep 0: 10 launches in 173.853 ms -> 17.385 ms/GEMM, 7.905 TFLOP/s
-bench rep 1: 10 launches in 45.450 ms -> 4.545 ms/GEMM, 30.240 TFLOP/s
-bench rep 2: 10 launches in 45.366 ms -> 4.537 ms/GEMM, 30.296 TFLOP/s
+bench rep 0: 10 launches in 45.103 ms -> 4.510 ms/GEMM, 30.472 TFLOP/s
+bench rep 1: 10 launches in 45.164 ms -> 4.516 ms/GEMM, 30.431 TFLOP/s
+bench rep 2: 10 launches in 45.236 ms -> 4.524 ms/GEMM, 30.383 TFLOP/s
 RESULT: PASS
 --- level3/gemm_3b.cubin :: gemm_blk  (full check 1024^3)
 verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=219) => PASS
 RESULT: PASS
 --- level3/gemm_3b.cubin :: gemm_blk  (4096^3, sampled check + bench)
 verify: 20000 elements checked (corners+random), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=360.719) => PASS
-bench rep 0: 10 launches in 41.802 ms -> 4.180 ms/GEMM, 32.879 TFLOP/s
-bench rep 1: 10 launches in 41.724 ms -> 4.172 ms/GEMM, 32.940 TFLOP/s
-bench rep 2: 10 launches in 41.390 ms -> 4.139 ms/GEMM, 33.205 TFLOP/s
+bench rep 0: 10 launches in 41.588 ms -> 4.159 ms/GEMM, 33.048 TFLOP/s
+bench rep 1: 10 launches in 41.675 ms -> 4.167 ms/GEMM, 32.979 TFLOP/s
+bench rep 2: 10 launches in 40.447 ms -> 4.045 ms/GEMM, 33.980 TFLOP/s
 RESULT: PASS
 --- level3/gemm_3b.cubin :: gemm  (full check 1024^3)
 verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=219) => PASS
 RESULT: PASS
 --- level3/gemm_3b.cubin :: gemm  (4096^3, sampled check + bench)
 verify: 20000 elements checked (corners+random), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=360.719) => PASS
-bench rep 0: 3 launches in 60.738 ms -> 20.246 ms/GEMM, 6.788 TFLOP/s
-bench rep 1: 3 launches in 60.284 ms -> 20.095 ms/GEMM, 6.840 TFLOP/s
-bench rep 2: 3 launches in 60.452 ms -> 20.151 ms/GEMM, 6.821 TFLOP/s
+bench rep 0: 3 launches in 60.933 ms -> 20.311 ms/GEMM, 6.767 TFLOP/s
+bench rep 1: 3 launches in 60.590 ms -> 20.197 ms/GEMM, 6.805 TFLOP/s
+bench rep 2: 3 launches in 60.898 ms -> 20.299 ms/GEMM, 6.771 TFLOP/s
 RESULT: PASS
 --- level3/gemm_3c.cubin :: gemm_sass  (full check 1024^3)
 verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=219) => PASS
 RESULT: PASS
 --- level3/gemm_3c.cubin :: gemm_sass  (4096^3, sampled check + bench)
 verify: 20000 elements checked (corners+random), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=360.719) => PASS
-bench rep 0: 3 launches in 63.918 ms -> 21.306 ms/GEMM, 6.451 TFLOP/s
-bench rep 1: 3 launches in 63.863 ms -> 21.288 ms/GEMM, 6.456 TFLOP/s
-bench rep 2: 3 launches in 62.558 ms -> 20.853 ms/GEMM, 6.591 TFLOP/s
+bench rep 0: 3 launches in 62.978 ms -> 20.993 ms/GEMM, 6.547 TFLOP/s
+bench rep 1: 3 launches in 63.269 ms -> 21.090 ms/GEMM, 6.517 TFLOP/s
+bench rep 2: 3 launches in 62.640 ms -> 20.880 ms/GEMM, 6.582 TFLOP/s
 RESULT: PASS
+== LEVEL 3d: blocked kernel generated by OUR code (gen_sass.py) -> our encoder -> our ELF container   (python3 only, PATH emptied)
+gemm_ours_blk: 482 instructions, 7808 bytes, regs=250, exits=['0xd0', '0x1e00']
+wrote gemm_ours_blk.cubin
+gemm_ours_blk: 497 instructions, 8064 bytes, regs=250, exits=['0xd0', '0x1ef0']
+wrote out/gemm_ours_pipelined.cubin
+-- machine code vs ptxas's blocked kernel:
+ours: 488 instructions (7808 B); ptxas gemm_blk: 1312 instructions (20992 B); identical bytes: False; same word at same offset: 3; our words that also occur anywhere in ptxas's kernel: 41 of 488
+--- level3/gemm_ours_blk.cubin :: gemm_ours_blk  (full check 1024^3)
+verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=219) => PASS
+RESULT: PASS
+--- level3/gemm_ours_blk.cubin :: gemm_ours_blk  (4096^3, sampled check + bench)
+verify: 20000 elements checked (corners+random), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=360.719) => PASS
+bench rep 0: 10 launches in 214.338 ms -> 21.434 ms/GEMM, 6.412 TFLOP/s
+bench rep 1: 10 launches in 45.304 ms -> 4.530 ms/GEMM, 30.337 TFLOP/s
+bench rep 2: 10 launches in 45.185 ms -> 4.519 ms/GEMM, 30.417 TFLOP/s
+RESULT: PASS
+--- gemm_ours_blk, warps/block M N K = 4 1024 1024 1024 (full check)
+verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=219) => PASS
+RESULT: PASS
+--- gemm_ours_blk, warps/block M N K = 1 512 1024 2048 (full check)
+verify: 524288 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=297.828) => PASS
+RESULT: PASS
+--- gemm_ours_blk, warps/block M N K = 2 2048 512 256 (full check)
+verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=109.109) => PASS
+RESULT: PASS
+--- pipelined-load variant (GEN_PIPELINE=1), full check 1024^3
+verify: 1048576 elements checked (ALL), NaN/unwritten=0, mismatches=0, max abs err=0 (max |ref|=219) => PASS
+RESULT: PASS
+-- interleaved benchmark, 4096^3, 5 rounds x 2 reps of 30 launches (throughput drifts between runs; compare medians)
+level3/gemm_ours_blk.cubin::gemm_ours_blk  n=10  median  39.90  best  40.36  worst  34.28 TFLOP/s  (all runs verified PASS)
+level3/out/gemm_ours_pipelined.cubin::gemm_ours_blk  n=10  median  32.34  best  32.47  worst  28.62 TFLOP/s  (all runs verified PASS)
+level3/gemm_3b.cubin::gemm_blk       n=10  median  38.59  best  39.06  worst  38.13 TFLOP/s  (all runs verified PASS)
+../vkcuda_bridge/gemm.cubin::gemm_blk       n=10  median  38.76  best  39.24  worst  38.35 TFLOP/s  (all runs verified PASS)
+-- NVIDIA compiler libraries opened at runtime when launching gemm_ours_blk.cubin (expect none):
+0
